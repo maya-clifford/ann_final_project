@@ -22,7 +22,7 @@ rename_labels = {
     "shoes": "textile",
     "battery": "hazardous waste", 
     'biological': 'food waste', 
-    'trash': 'hazardous waste'
+    'trash': 'residual waste'
 }   
     #updating the labels in the dataset to match our desired categories
 def update_label(label_id):
@@ -134,7 +134,7 @@ model = models.Sequential([
     layers.Flatten(),
     layers.Dense(32, activation="relu"),
     layers.Dropout(0.5),                      
-    layers.Dense(8, activation="softmax"),
+    layers.Dense(9, activation="softmax"),
 ])
 
 model.compile(
@@ -149,7 +149,7 @@ history = model.fit(
     X_train, y_train,
     validation_data=(X_test, y_test),
     epochs=5,
-    batch_size=32,
+    batch_size=8,
 )
 
 # %% 
@@ -208,26 +208,144 @@ from datasets import concatenate_datasets
 label_names = updated_train.features["label"].names
 textile_label = label_names.index("textile")
 
-# Separate textile and non-textile datapoints
-textile_data = updated_train.filter(
-    lambda example: example["label"] == textile_label
+# Get indices of textile and non-textile datapoints
+textile_indices = [
+    i for i, label in enumerate(updated_train["label"])
+    if label == textile_label
+]
+
+other_indices = [
+    i for i, label in enumerate(updated_train["label"])
+    if label != textile_label
+]
+
+# Select 2,000 random textile datapoints
+import random
+random.seed(42)
+
+textile_indices = random.sample(
+    textile_indices,
+    min(2000, len(textile_indices))
 )
 
-other_data = updated_train.filter(
-    lambda example: example["label"] != textile_label
-)
+# Create subsets
+textile_data = updated_train.select(textile_indices)
+other_data = updated_train.select(other_indices)
 
-# Randomly select 2,000 textile datapoints
-textile_data = textile_data.shuffle(seed=42).select(range(2000))
-
-# Combine textile and all other classes
+# Combine datasets
 updated_train_less_textile = concatenate_datasets([
     textile_data,
     other_data
 ])
 
-# Shuffle the combined dataset
+# Shuffle
 updated_train_less_textile = updated_train_less_textile.shuffle(seed=42)
 
 print("New dataset size:", len(updated_train_less_textile))
+
+# %%
+# split into train and test
+train_test_split2 = updated_train_less_textile.train_test_split(test_size=0.2, seed=42, stratify_by_column='label')
+
+# %% 
+# resize images
+IMG_SIZE = (128, 128)   
+
+train_test_split2 = train_test_split2.map(preprocess, batched=True)
+# %% 
+# convert to numpy arrays
+X_train2, y_train2 = to_numpy(train_test_split2["train"])
+X_test2, y_test2 = to_numpy(train_test_split2["test"])
+
+
+# %% 
+import gc
+import tensorflow as tf
+
+# Delete variables from the first training experiment
+del X_train, X_test, y_train, y_test
+
+# Clear TensorFlow's previous model
+tf.keras.backend.clear_session()
+
+# Run garbage collection
+gc.collect()
+# %%
+model2 = models.Sequential([
+    layers.Input(shape=(128, 128, 3)),
+    layers.Rescaling(1./255),                  
+    layers.Conv2D(32, 3, activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Flatten(),
+    layers.Dense(64, activation="relu"),
+    layers.Dense(32, activation="relu"),
+    layers.Dropout(0.5),                      
+    layers.Dense(9, activation="softmax"),
+])
+
+model2.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",    
+    metrics=["accuracy"],
+)
+
+model2.summary()
+# %%
+history = model2.fit(
+    X_train2, y_train2,
+    validation_data=(X_test2, y_test2),
+    epochs=5,
+    batch_size=8,
+)
+
+# %% 
+test_loss2, test_accuracy2 = model2.evaluate(X_test2, y_test2)
+print(f'Test accuracy: {test_accuracy2:.4f}')
+# %% 
+# print confusion matrix
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+# Get predictions from model
+preds2 = model2.predict(X_test2)
+
+# Convert probabilities into predicted class numbers
+y_pred2 = np.argmax(preds2, axis=1)
+
+# Create confusion matrix
+cm2 = confusion_matrix(y_test2, y_pred2)
+
+# Get class names
+class_names = updated_train_less_textile.features["label"].names
+
+# Plot confusion matrix
+plt.figure(figsize=(10, 8))
+
+sns.heatmap(
+    cm2,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.xlabel("Predicted class")
+plt.ylabel("Actual class")
+plt.title("Confusion Matrix")
+plt.xticks(rotation=45)
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+# Print classification report
+print(classification_report(
+    y_test2,
+    y_pred2,
+    target_names=class_names
+))
+
 # %%
