@@ -123,7 +123,6 @@ print(y_train.shape)
 # %%
 # try a simple CNN to ensure that the reshaping made it so the images 
 # can be passed through the network
-from tensorflow import keras
 from tensorflow.keras import layers, models
 
 model = models.Sequential([
@@ -204,7 +203,7 @@ print(classification_report(
 # try only training with 2000 datapoints in textile category
 from datasets import concatenate_datasets
 # %%
-# get the 
+# get the label names and the index of all data points with textile label
 label_names = updated_train.features["label"].names
 textile_label = label_names.index("textile")
 
@@ -348,4 +347,233 @@ print(classification_report(
     target_names=class_names
 ))
 
+# %% 
+from tensorflow.keras import layers, models
+
+# %%
+model3 = models.Sequential([
+    layers.Input(shape=(128, 128, 3)),
+    layers.Rescaling(1./255),                  
+    layers.Conv2D(32, 3, activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Conv2D(128, 3, activation="relu"),
+    layers.MaxPooling2D(),
+    layers.Flatten(),
+    layers.Dense(64, activation="relu"),
+    layers.Dense(32, activation="relu"),
+    layers.Dropout(0.5),                      
+    layers.Dense(9, activation="softmax"),
+])
+
+model3.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",    
+    metrics=["accuracy"],
+)
+
+model3.summary()
+
+# %% 
+history = model3.fit(
+    X_train2, y_train2,
+    validation_data=(X_test2, y_test2),
+    epochs=7,
+    batch_size=8,
+)
+
+# %% 
+test_loss3, test_accuracy3 = model3.evaluate(X_test2, y_test2)
+print(f'Test accuracy: {test_accuracy3:.4f}')
+# %% 
+# print confusion matrix
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+import matplotlib.pyplot as plt
+# Get predictions from model
+preds3 = model3.predict(X_test2)
+
+# Convert probabilities into predicted class numbers
+y_pred3 = np.argmax(preds3, axis=1)
+
+# Create confusion matrix
+cm3 = confusion_matrix(y_test2, y_pred3)
+
+# Get class names
+class_names = updated_train_less_textile.features["label"].names
+
+# Plot confusion matrix
+plt.figure(figsize=(10, 8))
+
+sns.heatmap(
+    cm3,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.xlabel("Predicted class")
+plt.ylabel("Actual class")
+plt.title("Confusion Matrix")
+plt.xticks(rotation=45)
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+# Print classification report
+print(classification_report(
+    y_test2,
+    y_pred3,
+    target_names=class_names
+))
+
+
+# %% 
+from sklearn.utils.class_weight import compute_class_weight
+
+classes = np.unique(y_train2)
+
+weights = compute_class_weight(
+    class_weight="balanced",
+    classes=classes,
+    y=y_train2
+)
+
+class_weights = dict(zip(classes, weights))
+
+history = model3.fit(
+    X_train2, y_train2,
+    validation_data=(X_test2, y_test2),
+    epochs=7,
+    batch_size=8,
+    class_weight=class_weights
+)
+
+# %% 
+test_loss3, test_accuracy3 = model3.evaluate(X_test2, y_test2)
+print(f'Test accuracy: {test_accuracy3:.4f}')
+# %% 
+# print confusion matrix
+# Get predictions from model
+preds3 = model3.predict(X_test2)
+
+# Convert probabilities into predicted class numbers
+y_pred3 = np.argmax(preds3, axis=1)
+
+# Create confusion matrix
+cm3 = confusion_matrix(y_test2, y_pred3)
+
+# Get class names
+class_names = updated_train_less_textile.features["label"].names
+
+# Plot confusion matrix
+plt.figure(figsize=(10, 8))
+
+sns.heatmap(
+    cm3,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.xlabel("Predicted class")
+plt.ylabel("Actual class")
+plt.title("Confusion Matrix")
+plt.xticks(rotation=45)
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+# Print classification report
+print(classification_report(
+    y_test2,
+    y_pred3,
+    target_names=class_names
+))
+
+# %%
+from tensorflow.keras import regularizers
+
+# %%
+model4 = models.Sequential([
+    layers.Input(shape=(128, 128, 3)),
+    layers.Rescaling(1./255),                  
+    layers.Conv2D(32, 3, activation="relu", kernel_regularizer=regularizers.l2(0.001)),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, activation="relu", kernel_regularizer=regularizers.l2(0.001)),
+    layers.MaxPooling2D(),
+    layers.Flatten(),
+    layers.Dense(64, activation="relu"),
+    layers.Dense(32, activation="relu"),
+    layers.Dropout(0.5),                      
+    layers.Dense(9, activation="softmax"),
+])
+
+model4.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",    
+    metrics=["accuracy"],
+)
+
+model4.summary()
+# %%
+
+class_weights = dict(zip(classes, weights))
+history = model4.fit(
+    X_train2, y_train2,
+    validation_data=(X_test2, y_test2),
+    epochs=7,
+    batch_size=8
+)
+# %% 
+test_loss4, test_accuracy4 = model4.evaluate(X_test2, y_test2)
+print(f'Test accuracy: {test_accuracy4:.4f}')
+# %%
+# print confusion matrix
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+import matplotlib.pyplot as plt
+# Get predictions from model
+preds4 = model4.predict(X_test2)
+
+# Convert probabilities into predicted class numbers
+y_pred4 = np.argmax(preds4, axis=1)
+
+# Create confusion matrix
+cm4 = confusion_matrix(y_test2, y_pred4)
+
+# Get class names
+class_names = updated_train_less_textile.features["label"].names
+
+# Plot confusion matrix
+plt.figure(figsize=(10, 8))
+
+sns.heatmap(
+    cm4,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.xlabel("Predicted class")
+plt.ylabel("Actual class")
+plt.title("Confusion Matrix")
+plt.xticks(rotation=45)
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+# Print classification report
+print(classification_report(
+    y_test2,
+    y_pred4,
+    target_names=class_names
+))
 # %%
