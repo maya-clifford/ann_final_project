@@ -3,6 +3,16 @@
 ## Importing Libraries
 import pandas as pd
 import numpy as np 
+import matplotlib.pyplot as plt
+from PIL import Image
+from tensorflow.keras import layers, models
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+from datasets import concatenate_datasets
+import random
+import gc
+import tensorflow as tf
+from sklearn.utils.class_weight import compute_class_weight
 
 # %%
 ##Importing the dataset from Hugging Face
@@ -41,19 +51,20 @@ print(updated_train.features["label"].names)
 
 # %% 
 # do some eda on the data to visualize class distributions 
-import matplotlib.pyplot as plt
-
-# %%
+# convert the data into a data frame for visualzation
 train_df = train.remove_columns("image").to_pandas()
 train_df.head()
 
 # %%
+# change the label names back to the originial label since they were switched to numbers 
 names = train.features["label"].names
 train_df["label_name"] = train_df["label"].map(lambda i: names[i])
+# get the value counts of each class in the data frame 
 count = train_df["label_name"].value_counts()
 print(count)
 
 # %% 
+# plot the results in a bar chart 
 plt.bar(count.index, count.values)
 plt.title('Value counts for each original label')
 plt.xticks(rotation=45)
@@ -65,10 +76,12 @@ new_label_train_df = train_df.copy()
 new_label_train_df["label_name"] = train_df["label_name"].replace(rename_labels)
 
 # %%
+# get the value counts for our new categories 
 new_count = new_label_train_df["label_name"].value_counts()
 print(new_count)
 
 # %%
+# plot those results in a bar chart 
 plt.bar(new_count.index, new_count.values)
 plt.title('Value counts for each new label corresponding to \n Copenhagen recycling categories')
 plt.xticks(rotation=45)
@@ -93,14 +106,16 @@ print(train_test_split["test"].features["label"].names)
 
 # %%
 # resize images for training 
-from PIL import Image
 
+# set the desired image size 
 IMG_SIZE = (128, 128)   
 
+# preprocess the images by converting them to RGB with our specified image size
 def preprocess(batch):
     batch["image"] = [img.convert("RGB").resize(IMG_SIZE) for img in batch["image"]]
     return batch
 
+# do the preprocessing on the data 
 train_test_split = train_test_split.map(preprocess, batched=True)
 
 # %%
@@ -113,17 +128,17 @@ def to_numpy(split):
     y = np.array(split["label"])
     return X, y
 
-
+# make our X and y splits for train and test to allow for training the model
 X_train, y_train = to_numpy(train_test_split["train"])
 X_test, y_test = to_numpy(train_test_split["test"])
 
+# print the shapes of the train arrays to ensure it worked properly
 print(X_train.shape)  
 print(y_train.shape)  
 
 # %%
 # try a simple CNN to ensure that the reshaping made it so the images 
 # can be passed through the network
-from tensorflow.keras import layers, models
 
 model = models.Sequential([
     layers.Input(shape=(128, 128, 3)),
@@ -152,27 +167,26 @@ history = model.fit(
 )
 
 # %% 
+# print the accuracy on the test set
 test_loss, test_accuracy = model.evaluate(X_test, y_test)
 print(f'Test accuracy: {test_accuracy:.4f}')
 
 # %% 
 # print confusion matrix
-from sklearn.metrics import confusion_matrix, classification_report
-import seaborn as sns
 
-# Get predictions from model
+# get the model's predictions on the test set
 preds = model.predict(X_test)
 
-# Convert probabilities into predicted class numbers
+# find the predicted class by choosing the one with the highest probability
 y_pred = np.argmax(preds, axis=1)
 
-# Create confusion matrix
+# create confusion matrix
 cm = confusion_matrix(y_test, y_pred)
 
-# Get class names
+# get the actual class names 
 class_names = updated_train.features["label"].names
 
-# Plot confusion matrix
+# plot confusion matrix
 plt.figure(figsize=(10, 8))
 
 sns.heatmap(
@@ -192,7 +206,7 @@ plt.yticks(rotation=0)
 plt.tight_layout()
 plt.show()
 
-# Print classification report
+# print classification report
 print(classification_report(
     y_test,
     y_pred,
@@ -201,13 +215,12 @@ print(classification_report(
 
 # %%
 # try only training with 2000 datapoints in textile category
-from datasets import concatenate_datasets
-# %%
+
 # get the label names and the index of all data points with textile label
 label_names = updated_train.features["label"].names
 textile_label = label_names.index("textile")
 
-# Get indices of textile and non-textile datapoints
+# get indices of textile and not textile datapoints
 textile_indices = [
     i for i, label in enumerate(updated_train["label"])
     if label == textile_label
@@ -218,8 +231,7 @@ other_indices = [
     if label != textile_label
 ]
 
-# Select 2,000 random textile datapoints
-import random
+# select 2,000 random textile datapoints from the indicies 
 random.seed(42)
 
 textile_indices = random.sample(
@@ -227,19 +239,20 @@ textile_indices = random.sample(
     min(2000, len(textile_indices))
 )
 
-# Create subsets
+# create subsets of textile and other data
 textile_data = updated_train.select(textile_indices)
 other_data = updated_train.select(other_indices)
 
-# Combine datasets
+# combine datasets to get our new dataset
 updated_train_less_textile = concatenate_datasets([
     textile_data,
     other_data
 ])
 
-# Shuffle
+# shuffle the data so the textile indicies aren't all together 
 updated_train_less_textile = updated_train_less_textile.shuffle(seed=42)
 
+# print the new dataset size to check that it worked properly
 print("New dataset size:", len(updated_train_less_textile))
 
 # %%
@@ -258,18 +271,16 @@ X_test2, y_test2 = to_numpy(train_test_split2["test"])
 
 
 # %% 
-import gc
-import tensorflow as tf
-
-# Delete variables from the first training experiment
+# delete variables from the first training experiment to prevent the kernel from crashing
 del X_train, X_test, y_train, y_test
 
-# Clear TensorFlow's previous model
+# clear TensorFlow's previous model
 tf.keras.backend.clear_session()
 
-# Run garbage collection
+# run garbage collection
 gc.collect()
 # %%
+# make a second, more complex model with the new smaller dataset
 model2 = models.Sequential([
     layers.Input(shape=(128, 128, 3)),
     layers.Rescaling(1./255),                  
@@ -304,23 +315,10 @@ test_loss2, test_accuracy2 = model2.evaluate(X_test2, y_test2)
 print(f'Test accuracy: {test_accuracy2:.4f}')
 # %% 
 # print confusion matrix
-from sklearn.metrics import confusion_matrix, classification_report
-import seaborn as sns
-import matplotlib.pyplot as plt
-
-# Get predictions from model
 preds2 = model2.predict(X_test2)
-
-# Convert probabilities into predicted class numbers
 y_pred2 = np.argmax(preds2, axis=1)
-
-# Create confusion matrix
 cm2 = confusion_matrix(y_test2, y_pred2)
-
-# Get class names
 class_names = updated_train_less_textile.features["label"].names
-
-# Plot confusion matrix
 plt.figure(figsize=(10, 8))
 
 sns.heatmap(
@@ -340,17 +338,15 @@ plt.yticks(rotation=0)
 plt.tight_layout()
 plt.show()
 
-# Print classification report
 print(classification_report(
     y_test2,
     y_pred2,
     target_names=class_names
 ))
 
-# %% 
-from tensorflow.keras import layers, models
 
 # %%
+# try another even more complex model
 model3 = models.Sequential([
     layers.Input(shape=(128, 128, 3)),
     layers.Rescaling(1./255),                  
@@ -387,23 +383,12 @@ history = model3.fit(
 test_loss3, test_accuracy3 = model3.evaluate(X_test2, y_test2)
 print(f'Test accuracy: {test_accuracy3:.4f}')
 # %% 
-# print confusion matrix
-from sklearn.metrics import confusion_matrix, classification_report
-import seaborn as sns
-import matplotlib.pyplot as plt
-# Get predictions from model
+# print confusion matrix 
 preds3 = model3.predict(X_test2)
-
-# Convert probabilities into predicted class numbers
 y_pred3 = np.argmax(preds3, axis=1)
-
-# Create confusion matrix
 cm3 = confusion_matrix(y_test2, y_pred3)
-
-# Get class names
 class_names = updated_train_less_textile.features["label"].names
 
-# Plot confusion matrix
 plt.figure(figsize=(10, 8))
 
 sns.heatmap(
@@ -432,8 +417,8 @@ print(classification_report(
 
 
 # %% 
-from sklearn.utils.class_weight import compute_class_weight
-
+# try the previous model with balanced class weights so it pays more attention 
+# to the classes with less data points during training
 classes = np.unique(y_train2)
 
 weights = compute_class_weight(
@@ -457,19 +442,11 @@ test_loss3, test_accuracy3 = model3.evaluate(X_test2, y_test2)
 print(f'Test accuracy: {test_accuracy3:.4f}')
 # %% 
 # print confusion matrix
-# Get predictions from model
 preds3 = model3.predict(X_test2)
-
-# Convert probabilities into predicted class numbers
 y_pred3 = np.argmax(preds3, axis=1)
-
-# Create confusion matrix
 cm3 = confusion_matrix(y_test2, y_pred3)
-
-# Get class names
 class_names = updated_train_less_textile.features["label"].names
 
-# Plot confusion matrix
 plt.figure(figsize=(10, 8))
 
 sns.heatmap(
@@ -489,91 +466,8 @@ plt.yticks(rotation=0)
 plt.tight_layout()
 plt.show()
 
-# Print classification report
 print(classification_report(
     y_test2,
     y_pred3,
     target_names=class_names
 ))
-
-# %%
-from tensorflow.keras import regularizers
-
-# %%
-model4 = models.Sequential([
-    layers.Input(shape=(128, 128, 3)),
-    layers.Rescaling(1./255),                  
-    layers.Conv2D(32, 3, activation="relu", kernel_regularizer=regularizers.l2(0.001)),
-    layers.MaxPooling2D(),
-    layers.Conv2D(64, 3, activation="relu", kernel_regularizer=regularizers.l2(0.001)),
-    layers.MaxPooling2D(),
-    layers.Flatten(),
-    layers.Dense(64, activation="relu"),
-    layers.Dense(32, activation="relu"),
-    layers.Dropout(0.5),                      
-    layers.Dense(9, activation="softmax"),
-])
-
-model4.compile(
-    optimizer="adam",
-    loss="sparse_categorical_crossentropy",    
-    metrics=["accuracy"],
-)
-
-model4.summary()
-# %%
-
-class_weights = dict(zip(classes, weights))
-history = model4.fit(
-    X_train2, y_train2,
-    validation_data=(X_test2, y_test2),
-    epochs=7,
-    batch_size=8
-)
-# %% 
-test_loss4, test_accuracy4 = model4.evaluate(X_test2, y_test2)
-print(f'Test accuracy: {test_accuracy4:.4f}')
-# %%
-# print confusion matrix
-from sklearn.metrics import confusion_matrix, classification_report
-import seaborn as sns
-import matplotlib.pyplot as plt
-# Get predictions from model
-preds4 = model4.predict(X_test2)
-
-# Convert probabilities into predicted class numbers
-y_pred4 = np.argmax(preds4, axis=1)
-
-# Create confusion matrix
-cm4 = confusion_matrix(y_test2, y_pred4)
-
-# Get class names
-class_names = updated_train_less_textile.features["label"].names
-
-# Plot confusion matrix
-plt.figure(figsize=(10, 8))
-
-sns.heatmap(
-    cm4,
-    annot=True,
-    fmt="d",
-    cmap="Blues",
-    xticklabels=class_names,
-    yticklabels=class_names
-)
-
-plt.xlabel("Predicted class")
-plt.ylabel("Actual class")
-plt.title("Confusion Matrix")
-plt.xticks(rotation=45)
-plt.yticks(rotation=0)
-plt.tight_layout()
-plt.show()
-
-# Print classification report
-print(classification_report(
-    y_test2,
-    y_pred4,
-    target_names=class_names
-))
-# %%
