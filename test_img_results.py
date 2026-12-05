@@ -49,16 +49,16 @@ for filename in image_files:
     predicted_class = class_names[predicted_index]
     confidence = preds[predicted_index] * 100
 
-    # Display result
+    # display result (prediction and confidence)
     print("\nImage:", filename)
     print("Predicted category:", predicted_class)
     print(f"Confidence: {confidence:.2f}%")
 
-    # Show all class probabilities
+    # show all class probabilities
     for i, class_name in enumerate(class_names):
         print(f"{class_name}: {preds[i]*100:.2f}%")
 
-    # Display image and prediction
+    # display image and prediction
     plt.figure(figsize=(5, 4))
     plt.imshow(img)
     plt.title(
